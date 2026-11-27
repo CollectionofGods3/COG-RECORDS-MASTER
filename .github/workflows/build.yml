@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false          # one platform failing must not cancel the others
       matrix:
-        os: [macos-14, windows-2022, ubuntu-24.04]
+        os: [macos-latest, windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

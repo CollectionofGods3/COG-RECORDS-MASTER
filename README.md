@@ -54,7 +54,7 @@ Presets: Transparent, Warm Analog, Bright & Open, Punch (Hip-Hop/Afrobeats), Voc
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release -j
 ```
-On Linux, install these first: `libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev`.
+On Linux, install these first: `pkg-config libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxrender-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev`.
 JUCE 8.0.4 is fetched automatically. Push to GitHub and `.github/workflows/build.yml` builds
 the macOS (VST3 + AU, universal), Windows (VST3) and Linux binaries.
 

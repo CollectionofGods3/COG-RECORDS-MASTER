@@ -1,0 +1,28 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-14, windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ runner.os == 'macOS' && '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"' || '' }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Verify DSP (Linux)
+        if: runner.os == 'Linux'
+        run: pip install numpy scipy soundfile pyloudnorm && python3 tests/verify.py build/apex-master-cli_artefacts/Release/apex-master-cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApexMaster-${{ runner.os }}
+          path: |
+            build/ApexMaster_artefacts/Release/VST3
+            build/ApexMaster_artefacts/Release/AU
+            build/ApexMaster_artefacts/Release/Standalone
+            build/apex-master-cli_artefacts/Release

@@ -22,7 +22,19 @@ jobs:
         run: python -m pip install -r tests/requirements.txt
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ runner.os == 'macOS' && '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"' || '' }}
-      - name: Build
+      - name: Linux runner resources
+        if: runner.os == 'Linux'
+        run: |
+          free -h
+          df -h .
+          nproc
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        # JUCE compiles large C++ translation units; unbounded parallelism can
+        # overwhelm a hosted runner before tests have a chance to run.
+        run: cmake --build build --config Release --parallel 2
+      - name: Build (macOS and Windows)
+        if: runner.os != 'Linux'
         run: cmake --build build --config Release --parallel
       - name: Test (Linux)
         if: runner.os == 'Linux'

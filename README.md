@@ -1,6 +1,7 @@
 # Apex Master
 
-A mastering plugin (VST3 / AU / Standalone) and command-line tool sharing one DSP engine.
+A mastering plugin (VST3 / AU / Standalone) and command-line tool sharing one DSP engine,
+owned by Collection Of Gods PTY Ltd for COG Records, its record label.
 It processes a finished mono or stereo mix with EQ, compression, stereo processing and a
 true-peak-aware limiter. Loudness and peak readings are estimates; check the final file and
 any lossy encodes independently before distribution.
@@ -100,9 +101,16 @@ and peak comparisons using pyloudnorm and scipy. CI runs all tests on Linux and 
 tests on macOS and Windows. These tests are not a substitute for standards certification,
 real-host testing, or checking lossy encodes.
 
+## Testing in a DAW
+
+See [the DAW testing guide](docs/DAW_TESTING.md) for installing the CI artifacts, safe
+listening precautions and a repeatable plugin test checklist. CI processor tests do not
+replace testing the actual plugin in a host.
+
 ## Licensing
 
-The repository does not currently specify a license for its own source code. JUCE is
-available under AGPLv3 or commercial terms; consult its current license and determine the
-appropriate terms before distributing a build. The project owner must choose and add the
-license for this repository.
+The project source is proprietary to Collection Of Gods PTY Ltd; see [LICENSE](LICENSE).
+COG Records is its record label. This notice does not license third-party components.
+JUCE is separately licensed under AGPLv3 or commercial terms. Before distributing a
+proprietary build, obtain an appropriate JUCE commercial license and review all
+third-party obligations and the exact legal owner name with qualified counsel.

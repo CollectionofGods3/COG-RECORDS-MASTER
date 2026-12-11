@@ -1,7 +1,7 @@
 # Apex Master
 
-A mastering plugin (VST3 / AU / Standalone) and command-line tool sharing one DSP engine,
-owned by Collection Of Gods PTY Ltd for COG Records, its record label.
+A local song-mastering desktop app, mastering plugin (VST3 / AU / Standalone), and
+command-line tool sharing one DSP engine, owned by Collection Of Gods PTY Ltd for COG Records, its record label.
 It processes a finished mono or stereo mix with EQ, compression, stereo processing and a
 true-peak-aware limiter. Loudness and peak readings are estimates; check the final file and
 any lossy encodes independently before distribution.
@@ -42,6 +42,14 @@ A −1 dBTP ceiling reduces headroom risk but does not guarantee a lossy encode 
 clip. Deliver the bit depth and sample rate requested by your distributor; 24-bit WAV at
 44.1 or 48 kHz is a common choice. The CLI adds TPDF dither for 16-bit output.
 
+## Desktop song mastering
+
+The **Apex Master Desktop** app lets you choose a finished mono or stereo song, select a
+preset and loudness reference, and save a 24-bit WAV. It runs the same CLI engine locally;
+your audio is not uploaded to a server. A DAW is not required. See the
+[Windows desktop guide](docs/WINDOWS_DESKTOP.md) for the packaging and first-use steps.
+The app is a pre-release build: listen to and independently check the result before use.
+
 ## Command-line tool
 
 ```bash
@@ -59,7 +67,8 @@ check returns a nonzero exit code, but the successfully written output is retain
 inspection. `--no-autogain` runs one pass and skips the loudness target check.
 
 Options: `--preset name|number`, `--target LUFS` (−70 to 0), `--ceiling dBTP` (−20 to 0),
-`--bits 16|24|32`, `--set param=value` (repeatable), `--analyze`, `--no-autogain`.
+`--bits 16|24|32`, `--set param=value` (repeatable), `--analyze`, `--no-autogain`,
+`--no-overwrite`.
 For example, `--set midQ=0.8 --set limDrive=3`. The parameter IDs and ranges are in
 `Source/PluginProcessor.cpp`; CLI `limDrive` additionally permits −24 to +30 dB, and
 `limCeiling` permits −20 to 0 dB. Explicit `--ceiling` takes precedence over
@@ -71,7 +80,10 @@ Output is WAV (16/24-bit PCM or 32-bit float) or FLAC (16/24-bit). 32-bit FLAC i
 supported. The CLI currently holds entire audio files in memory. It rejects the input
 path or an output symlink as the destination, writes to a temporary file alongside the
 destination, and replaces any existing destination only after writing and re-reading it.
-Back up important masters before overwriting them.
+Back up important masters before overwriting them. With `--no-overwrite` (used by the
+desktop app), the CLI atomically creates a new output without replacing an existing path;
+this requires a filesystem that supports hard links. On unsupported filesystems, save to
+a supported local drive instead.
 
 Exit codes: `0` success, `1` input/output error, `2` invalid arguments, `3` true-peak
 check failed, `4` loudness target could not be met or measured. `--analyze` only measures
@@ -96,7 +108,7 @@ and `xauth` and run `xvfb-run -a ctest --test-dir build -C Release --output-on-f
 Set `-DBUILD_TESTING=OFF` at configure time to build without the test targets or Python.
 
 Tests include allocation and block-size checks for the DSP, plugin processor state/layout
-and automation smoke tests, CLI safety and format regressions, and independent loudness
+and automation smoke tests, a desktop-to-engine job test, CLI safety and format regressions, and independent loudness
 and peak comparisons using pyloudnorm and scipy. CI runs all tests on Linux and the C++
 tests on macOS and Windows. These tests are not a substitute for standards certification,
 real-host testing, or checking lossy encodes.

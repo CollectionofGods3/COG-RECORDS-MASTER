@@ -50,3 +50,4 @@ jobs:
             build/ApexMaster_artefacts/Release/AU
             build/ApexMaster_artefacts/Release/Standalone
             build/apex-master-cli_artefacts/Release
+            build/ApexMasterDesktop_artefacts/Release

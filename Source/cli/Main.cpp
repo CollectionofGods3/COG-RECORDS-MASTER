@@ -8,6 +8,7 @@
 //     --bits <16|24|32>    output bit depth (default 24; 16 gets TPDF dither)
 //     --analyze            only measure the input, write nothing
 //     --no-autogain        single pass with the given drive (no loudness targeting)
+//     --no-overwrite       never replace an existing output file
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
 #include <random>
@@ -99,7 +100,7 @@ void printMeasure (const char* label, const Measurement& m)
 int usage()
 {
     std::puts ("usage: apex-master-cli <in> <out.wav|out.flac> [--target -14] [--ceiling -1] [--preset name|n]\n"
-               "                      [--set param=value ...] [--bits 16|24|32] [--analyze] [--no-autogain] [--list-presets]");
+               "                      [--set param=value ...] [--bits 16|24|32] [--analyze] [--no-autogain] [--no-overwrite] [--list-presets]");
     return 2;
 }
 } // namespace
@@ -119,6 +120,7 @@ int main (int argc, char** argv)
 
     const bool analyzeOnly = args.contains ("--analyze");
     const bool noAutoGain = args.contains ("--no-autogain");
+    const bool noOverwrite = args.contains ("--no-overwrite");
     float target = -14.0f, ceiling = -1.0f;
     int bits = 24;
     apex::ChainParams p = apex::getPresets()[0].p;
@@ -140,7 +142,7 @@ int main (int argc, char** argv)
             else if (v == 16 || v == 24 || v == 32) bits = (int) v;
             else { std::fputs ("bits must be 16, 24, or 32\n", stderr); return 2; }
         }
-        else if (a == "--analyze" || a == "--no-autogain") {}
+        else if (a == "--analyze" || a == "--no-autogain" || a == "--no-overwrite") {}
         else if (a == "--preset")
         {
             const auto v = next();
@@ -186,6 +188,8 @@ int main (int argc, char** argv)
         outFile = juce::File::getCurrentWorkingDirectory().getChildFile (positional[1]);
         if (outFile == inFile || outFile.isSymbolicLink())
         { std::fputs ("output must be a different, non-symlink file\n", stderr); return 1; }
+        if (noOverwrite && outFile.exists())
+        { std::fputs ("output already exists; choose a new filename\n", stderr); return 1; }
         if (outFile.exists())
         {
             // Catch hard links and paths through symlinked directories too.
@@ -278,7 +282,19 @@ int main (int argc, char** argv)
     check.reset();
     const auto mF = measure (final, fs);
     printMeasure ("OUTPUT", mF);
-    if (! temp.overwriteTargetFileWithTemporary())
+    if (noOverwrite)
+    {
+        // Atomically create the destination only if it does not exist, even if
+        // another process created it during rendering. Both files are on the same
+        // filesystem because TemporaryFile is created beside the destination.
+        std::error_code ec;
+        std::filesystem::create_hard_link (
+            std::filesystem::u8path (temp.getFile().getFullPathName().toStdString()),
+            std::filesystem::u8path (outFile.getFullPathName().toStdString()), ec);
+        if (ec)
+        { std::fprintf (stderr, "cannot safely create output without replacing an existing file: %s\n", ec.message().c_str()); return 1; }
+    }
+    else if (! temp.overwriteTargetFileWithTemporary())
     { std::fputs ("cannot replace destination with verified output\n", stderr); return 1; }
 
     const bool tpOk = mF.truePeak <= ceiling + 0.05f;

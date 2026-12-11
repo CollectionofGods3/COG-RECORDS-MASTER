@@ -42,10 +42,29 @@ target_compile_definitions(apex-master-cli PRIVATE
 target_link_libraries(apex-master-cli PRIVATE juce::juce_audio_formats juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# Friendly local file-mastering interface; keep the engine next to the executable
+# (inside Contents/MacOS on macOS) so no shell or server is required.
+juce_add_gui_app(ApexMasterDesktop PRODUCT_NAME "Apex Master Desktop")
+target_sources(ApexMasterDesktop PRIVATE Source/desktop/Main.cpp)
+target_compile_definitions(ApexMasterDesktop PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(ApexMasterDesktop PRIVATE juce::juce_gui_extra
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_dependencies(ApexMasterDesktop apex-master-cli)
+add_custom_command(TARGET ApexMasterDesktop POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:apex-master-cli> $<TARGET_FILE_DIR:ApexMasterDesktop>)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(apex-dsp-tests tests/dsp_tests.cpp)
     add_test(NAME dsp-unit COMMAND apex-dsp-tests)
+
+    juce_add_console_app(apex-desktop-job-tests PRODUCT_NAME "Apex desktop job tests")
+    target_sources(apex-desktop-job-tests PRIVATE tests/desktop_job_tests.cpp)
+    target_compile_definitions(apex-desktop-job-tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(apex-desktop-job-tests PRIVATE juce::juce_core
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    add_test(NAME desktop-job COMMAND $<TARGET_FILE:apex-desktop-job-tests> $<TARGET_FILE:apex-master-cli>)
+    add_test(NAME desktop-smoke COMMAND $<TARGET_FILE:ApexMasterDesktop> --smoke-test)
 
     juce_add_console_app(apex-plugin-tests PRODUCT_NAME "Apex plugin tests")
     target_sources(apex-plugin-tests PRIVATE tests/plugin_tests.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)

@@ -81,6 +81,18 @@ class CliTests(unittest.TestCase):
         with open(self.src, "rb") as f:
             self.assertEqual(f.read(), original)
 
+    def test_no_overwrite_option(self):
+        with open(self.out, "wb") as f:
+            f.write(b"existing master")
+        r = self.run_cli(self.src, self.out, "--no-autogain", "--no-overwrite")
+        self.assertNotEqual(r.returncode, 0)
+        with open(self.out, "rb") as f:
+            self.assertEqual(f.read(), b"existing master")
+        os.remove(self.out)
+        r = self.run_cli(self.src, self.out, "--no-autogain", "--no-overwrite")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(sf.info(self.out).samplerate, 48000)
+
     def test_unsupported_channels_and_format(self):
         sf.write(self.src, np.zeros((48000, 3)), 48000)
         r = self.run_cli(self.src, self.out)

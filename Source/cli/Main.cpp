@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <limits>
 #include <filesystem>
+#include "Mp3Input.h"
 #include "../dsp/MasterChain.h"
 #include "../dsp/LoudnessMeter.h"
 
@@ -181,8 +182,6 @@ int main (int argc, char** argv)
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
     const juce::File inFile = juce::File::getCurrentWorkingDirectory().getChildFile (positional[0]);
-    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (inFile));
-    if (! reader) { std::fprintf (stderr, "cannot read %s\n", inFile.getFullPathName().toRawUTF8()); return 1; }
     juce::File outFile;
     juce::AudioFormat* fmt = nullptr;
     if (! analyzeOnly)
@@ -208,19 +207,31 @@ int main (int argc, char** argv)
         if (bits == 32 && outFile.hasFileExtension ("flac"))
         { std::fputs ("32-bit FLAC is not supported; choose 16 or 24 bits\n", stderr); return 2; }
     }
-    const double fs = reader->sampleRate;
-    if (! std::isfinite (fs) || fs < 8000 || fs > 384000 || reader->numChannels < 1 || reader->numChannels > 2
-        || reader->lengthInSamples <= 0 || reader->lengthInSamples > std::numeric_limits<int>::max() - 100000)
-    { std::fputs ("input must be non-empty mono/stereo audio at 8–384 kHz within the supported length\n", stderr); return 1; }
-    const int nCh = (int) reader->numChannels;
-    juce::AudioBuffer<float> in (nCh, (int) reader->lengthInSamples);
-    if (! reader->read (&in, 0, in.getNumSamples(), 0, true, nCh > 1))
-    { std::fputs ("failed to read input audio\n", stderr); return 1; }
+    juce::AudioBuffer<float> in;
+    double fs = 0;
+    if (inFile.hasFileExtension ("mp3"))
+    {
+        juce::String error;
+        if (! readMp3 (inFile, in, fs, error))
+        { std::fprintf (stderr, "%s\n", error.toRawUTF8()); return 1; }
+    }
+    else
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (inFile));
+        if (! reader) { std::fprintf (stderr, "cannot read %s\n", inFile.getFullPathName().toRawUTF8()); return 1; }
+        fs = reader->sampleRate;
+        if (! std::isfinite (fs) || fs < 8000 || fs > 384000 || reader->numChannels < 1 || reader->numChannels > 2
+            || reader->lengthInSamples <= 0 || reader->lengthInSamples > std::numeric_limits<int>::max() - 100000)
+        { std::fputs ("input must be non-empty mono/stereo audio at 8–384 kHz within the supported length\n", stderr); return 1; }
+        in.setSize ((int) reader->numChannels, (int) reader->lengthInSamples);
+        if (! reader->read (&in, 0, in.getNumSamples(), 0, true, in.getNumChannels() > 1))
+        { std::fputs ("failed to read input audio\n", stderr); return 1; }
+    }
+    const int nCh = in.getNumChannels();
     for (int c = 0; c < nCh; ++c)
         for (int i = 0; i < in.getNumSamples(); ++i)
             if (! std::isfinite (in.getSample (c, i)))
             { std::fputs ("input contains non-finite samples\n", stderr); return 1; }
-    reader.reset();
 
     std::printf ("Apex Master | %s | %.0f Hz | %d ch | %.1f s\n", inFile.getFileName().toRawUTF8(), fs, nCh,
                  in.getNumSamples() / fs);

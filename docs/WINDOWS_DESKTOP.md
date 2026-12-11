@@ -22,7 +22,9 @@ After a GitHub Actions build that includes `ApexMasterDesktop` has passed on Win
 
 1. Make a backup of your mix and choose **Choose song**. Use a finished mono or stereo
    mix at 44.1 kHz or higher. WAV, AIFF, FLAC and MP3 input are supported if the engine
-   can decode the file. A WAV mix is preferable to a lossy MP3 when available.
+   can decode the file. MP3s are decoded locally; a damaged or incomplete download may
+   still fail. A WAV mix is preferable to a lossy MP3 when available, but is not required.
+   Mastering an MP3 cannot restore audio quality already lost during MP3 encoding.
 2. The app suggests a new output filename beside the input. Use **Save as...** if you
    prefer another existing folder and a different new filename. The desktop workflow
    never intentionally overwrites an existing output; choose a new name if it exists.

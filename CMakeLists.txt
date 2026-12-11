@@ -36,7 +36,7 @@ target_link_libraries(ApexMaster PRIVATE juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 juce_add_console_app(apex-master-cli PRODUCT_NAME "apex-master-cli")
-target_sources(apex-master-cli PRIVATE Source/cli/Main.cpp)
+target_sources(apex-master-cli PRIVATE Source/cli/Main.cpp Source/cli/Mp3Input.cpp)
 target_compile_definitions(apex-master-cli PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(apex-master-cli PRIVATE juce::juce_audio_formats juce::juce_dsp
@@ -63,7 +63,7 @@ if(BUILD_TESTING)
     target_compile_definitions(apex-desktop-job-tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(apex-desktop-job-tests PRIVATE juce::juce_core
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
-    add_test(NAME desktop-job COMMAND $<TARGET_FILE:apex-desktop-job-tests> $<TARGET_FILE:apex-master-cli>)
+    add_test(NAME desktop-job COMMAND $<TARGET_FILE:apex-desktop-job-tests> $<TARGET_FILE:apex-master-cli> ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/mp3/stereo-vbr-no-xing.mp3)
     add_test(NAME desktop-smoke COMMAND $<TARGET_FILE:ApexMasterDesktop> --smoke-test)
 
     juce_add_console_app(apex-plugin-tests PRODUCT_NAME "Apex plugin tests")
@@ -75,6 +75,7 @@ if(BUILD_TESTING)
     add_test(NAME plugin-processor COMMAND $<TARGET_FILE:apex-plugin-tests>)
 
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME mp3-regressions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mp3.py $<TARGET_FILE:apex-master-cli>)
     add_test(NAME cli-regressions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.py $<TARGET_FILE:apex-master-cli>)
     add_test(NAME dsp-reference COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify.py $<TARGET_FILE:apex-master-cli>)
 endif()

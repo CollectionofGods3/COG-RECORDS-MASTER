@@ -12,7 +12,7 @@ static void require (bool ok, const char* message)
 
 int main (int argc, char** argv)
 {
-    require (argc == 2, "expected CLI path");
+    require (argc == 3, "expected CLI path and MP3 fixture");
     const juce::File cli (juce::String::fromUTF8 (argv[1]));
     require (cli.existsAsFile(), "CLI missing");
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
@@ -65,6 +65,21 @@ int main (int argc, char** argv)
     require (apex::desktop::saveSummary (output, "replacement", duplicate).failed(), "summary must not overwrite");
     require (summaryFile.loadFileAsString() == summary, "original summary changed");
     require (input.existsAsFile(), "source file removed");
+
+    // Exercise MP3 through the same subprocess and machine-report path as the UI.
+    const juce::File mp3Fixture (juce::String::fromUTF8 (argv[2]));
+    const auto mp3Input = dir.getChildFile ("input mp3 song.mp3");
+    const auto mp3Output = dir.getChildFile ("mp3 mastered song.wav");
+    require (mp3Fixture.copyFileTo (mp3Input), "copy MP3 fixture");
+    juce::MemoryBlock mp3Original;
+    require (mp3Input.loadFileAsData (mp3Original), "read MP3 fixture");
+    const auto mp3Result = apex::desktop::runMastering (cli, mp3Input, mp3Output, "Transparent", "-14");
+    if (! mp3Result.started || mp3Result.exitCode != 0)
+        std::fprintf (stderr, "%s\n", mp3Result.output.toRawUTF8());
+    require (mp3Result.started && mp3Result.exitCode == 0 && mp3Output.existsAsFile(), "MP3 desktop mastering failed");
+    require (apex::desktop::validReport (mp3Result.report), "MP3 structured report missing");
+    juce::MemoryBlock mp3After;
+    require (mp3Input.loadFileAsData (mp3After) && mp3After == mp3Original, "MP3 input changed");
 
     const auto feedbackFile = dir.getChildFile ("feedback.json");
     apex::desktop::FeedbackStore store (feedbackFile);

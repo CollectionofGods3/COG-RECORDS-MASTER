@@ -29,9 +29,14 @@ After a GitHub Actions build that includes `ApexMasterDesktop` has passed on Win
 3. Select a sound preset and a loudness reference. **Transparent / Streaming -14 LUFS**
    is a reasonable starting point. The ceiling is -1 dBTP; output is 24-bit WAV.
 4. Select **MASTER MY SONG** and keep the app open until it finishes. Processing is
-   local and can take several minutes. The report shows where the file was saved and
-   the engine's loudness and true-peak checks. If the app reports a failure or the
-   checks did not pass, do not treat the output as a completed master.
+   local and can take several minutes. The app displays a summary and attempts to save
+   a `*.mastering-report.txt` file alongside the WAV. It compares measured loudness and
+   peaks, lists the built-in stages and their actual settings, and reports the checks.
+   These measurements are not a complete diagnosis of the mix; the app does not add
+   third-party plugins, separate instruments, or remix individual tracks. If the app
+   reports a failure or the checks did not pass, do not treat the output as completed.
+   If the report file already exists or cannot be saved, it is not overwritten; the
+   report remains visible in the app and the status explains the error.
 5. Listen at a safe volume and compare with your original. Check the result with an
    independent meter and check any lossy encodes before distribution. These automatic
    settings cannot guarantee a release-ready result for every mix.
@@ -40,3 +45,23 @@ The safe no-overwrite save needs a filesystem that supports hard links, as on a 
 local NTFS drive. If your external drive or network share does not support them, save
 the output to a local supported drive first. If the input is silent, too short, has more
 than two channels, or cannot reach the chosen target, the report explains the failure.
+
+## Optional feedback and local preferences
+
+After a master is saved, choose a rating from one to five stars and optionally select a
+reason, then click **Save feedback**. Nothing is saved until you explicitly click that
+button. Ratings and reason categories are stored as a local JSON file at
+`%APPDATA%\ApexMaster\feedback.json` on Windows. The app does not store song audio,
+filenames, file paths, or free-text comments in this file, and it does not send feedback
+to a server. The file is not encrypted and may be included in your operating system's
+backup or profile synchronisation.
+
+With **Auto-select highly rated preset + target** enabled, the app considers your past
+ratings the next time you choose a song or start the app. A preset/target pair needs at
+least two ratings averaging above three stars before it can be selected. The rule uses a
+neutral prior to limit the influence of small samples; it is preference-based, not AI
+training or a guarantee of better audio. The selected controls remain visible and you can
+change them before mastering. Reason categories are stored for review but do not yet
+change the selection rule. Turn off the toggle to stop automatic selection, or select
+**Clear feedback** to remove saved ratings and categories while retaining that toggle's
+setting. Clearing feedback does not delete songs or summary files.

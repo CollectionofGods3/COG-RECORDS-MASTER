@@ -1,5 +1,6 @@
 """CLI safety and output-peak regressions; usage: python test_cli.py /path/to/cli."""
 import os
+import json
 import re
 import subprocess
 import sys
@@ -80,6 +81,23 @@ class CliTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         with open(self.src, "rb") as f:
             self.assertEqual(f.read(), original)
+
+    def test_machine_report_matches_processing(self):
+        r = self.run_cli(self.src, self.out, "--no-autogain", "--preset", "Warm", "--set", "limDrive=3", "--machine-report")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = [line for line in r.stdout.splitlines() if line.startswith("APEX_MACHINE_REPORT:")]
+        self.assertEqual(len(lines), 1, r.stdout)
+        data = json.loads(lines[0].split(":", 1)[1])
+        self.assertEqual(data["schema"], 1)
+        self.assertEqual(data["preset"], "Warm Analog")
+        self.assertEqual(data["bits"], 24)
+        self.assertEqual(data["format"], "WAV")
+        self.assertAlmostEqual(data["settings"]["limDrive"], 3.0)
+        self.assertAlmostEqual(data["settings"]["lowGain"], 1.5)
+        self.assertTrue(data["input"]["loudnessAvailable"])
+        self.assertFalse(data["loudnessChecked"])
+        self.assertNotIn(self.src, lines[0])
+        self.assertNotIn(self.out, lines[0])
 
     def test_no_overwrite_option(self):
         with open(self.out, "wb") as f:

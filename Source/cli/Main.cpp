@@ -121,9 +121,11 @@ int main (int argc, char** argv)
     const bool analyzeOnly = args.contains ("--analyze");
     const bool noAutoGain = args.contains ("--no-autogain");
     const bool noOverwrite = args.contains ("--no-overwrite");
+    const bool machineReport = args.contains ("--machine-report");
     float target = -14.0f, ceiling = -1.0f;
     int bits = 24;
     apex::ChainParams p = apex::getPresets()[0].p;
+    juce::String presetName = apex::getPresets()[0].name;
     std::vector<std::pair<juce::String, float>> overrides;
     juce::StringArray positional;
 
@@ -142,7 +144,7 @@ int main (int argc, char** argv)
             else if (v == 16 || v == 24 || v == 32) bits = (int) v;
             else { std::fputs ("bits must be 16, 24, or 32\n", stderr); return 2; }
         }
-        else if (a == "--analyze" || a == "--no-autogain" || a == "--no-overwrite") {}
+        else if (a == "--analyze" || a == "--no-autogain" || a == "--no-overwrite" || a == "--machine-report") {}
         else if (a == "--preset")
         {
             const auto v = next();
@@ -152,7 +154,7 @@ int main (int argc, char** argv)
             {
                 if (v.isNotEmpty() && (v.equalsIgnoreCase (pr.name) || juce::String (pr.name).startsWithIgnoreCase (v)
                     || (v.containsOnly ("0123456789") && v.getIntValue() == idx)))
-                { p = pr.p; found = true; break; }
+                { p = pr.p; presetName = pr.name; found = true; break; }
                 ++idx;
             }
             if (! found) { std::fprintf (stderr, "unknown or missing preset '%s'\n", v.toRawUTF8()); return 2; }
@@ -238,7 +240,7 @@ int main (int argc, char** argv)
         mOut = measure (out, fs);
         const float err = target - mOut.integrated;
         std::printf ("  pass %d: drive %+6.2f dB -> %6.2f LUFS (err %+5.2f)\n", iter + 1, p.limDrive, mOut.integrated, err);
-        if (noAutoGain || std::abs (err) < 0.1f) break;
+        if (noAutoGain || std::abs (err) < 0.1f || iter == 7) break;
         // Above the limiter's knee each dB of drive yields < 1 dB of loudness: push a bit harder.
         const float nextDrive = std::clamp (p.limDrive + err * (err > 0 ? 1.15f : 1.0f), -24.0f, 30.0f);
         if (nextDrive == p.limDrive) break;  // drive limit reached; the final check reports failure
@@ -306,6 +308,55 @@ int main (int argc, char** argv)
     std::printf ("  [%s] sample rate >= 44.1 kHz, bit depth %d\n", fs >= 44100 && bits >= 16 ? "PASS" : "FAIL", bits);
     if (mF.integrated > -70.0f && mF.truePeak - mF.integrated < 7.0f)
         std::puts ("  [NOTE] PLR < 7 dB: heavily limited. Streaming normalisation will turn this down, so loudness buys nothing.");
+    if (machineReport)
+    {
+        auto makeMeasurement = [] (const Measurement& m) {
+            auto* obj = new juce::DynamicObject();
+            obj->setProperty ("loudnessAvailable", m.integrated > -70.0f);
+            obj->setProperty ("integrated", m.integrated);
+            obj->setProperty ("truePeak", m.truePeak);
+            obj->setProperty ("samplePeak", m.samplePeak);
+            return juce::var (obj);
+        };
+        auto* settings = new juce::DynamicObject();
+        settings->setProperty ("inGain", p.inGain);
+        settings->setProperty ("hpfFreq", p.hpfFreq);
+        settings->setProperty ("lowGain", p.lowGain);
+        settings->setProperty ("lowFreq", p.lowFreq);
+        settings->setProperty ("midGain", p.midGain);
+        settings->setProperty ("midFreq", p.midFreq);
+        settings->setProperty ("midQ", p.midQ);
+        settings->setProperty ("airGain", p.airGain);
+        settings->setProperty ("airFreq", p.airFreq);
+        settings->setProperty ("compThresh", p.compThresh);
+        settings->setProperty ("compRatio", p.compRatio);
+        settings->setProperty ("compMix", p.compMix);
+        settings->setProperty ("compAttack", p.compAttack);
+        settings->setProperty ("compRelease", p.compRelease);
+        settings->setProperty ("compMakeup", p.compMakeup);
+        settings->setProperty ("satDrive", p.satDrive);
+        settings->setProperty ("satMix", p.satMix);
+        settings->setProperty ("width", p.width);
+        settings->setProperty ("monoBelow", p.monoBelow);
+        settings->setProperty ("limDrive", p.limDrive);
+        settings->setProperty ("limRelease", p.limRelease);
+        auto* obj = new juce::DynamicObject();
+        obj->setProperty ("schema", 1);
+        obj->setProperty ("preset", presetName);
+        obj->setProperty ("target", target);
+        obj->setProperty ("ceiling", ceiling);
+        obj->setProperty ("sampleRate", fs);
+        obj->setProperty ("channels", nCh);
+        obj->setProperty ("bits", bits);
+        obj->setProperty ("format", outFile.hasFileExtension ("wav") ? "WAV" : "FLAC");
+        obj->setProperty ("input", makeMeasurement (mIn));
+        obj->setProperty ("output", makeMeasurement (mF));
+        obj->setProperty ("settings", juce::var (settings));
+        obj->setProperty ("peakOk", tpOk);
+        obj->setProperty ("loudnessOk", lufsOk);
+        obj->setProperty ("loudnessChecked", ! noAutoGain);
+        std::printf ("APEX_MACHINE_REPORT:%s\n", juce::JSON::toString (juce::var (obj), true).toRawUTF8());
+    }
     if (! tpOk) return 3;
     return noAutoGain || lufsOk ? 0 : 4;
 }

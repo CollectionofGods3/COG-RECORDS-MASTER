@@ -1,5 +1,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "MasteringJob.h"
+#include "MasteringReport.h"
+#include "Feedback.h"
 
 namespace
 {
@@ -88,7 +90,35 @@ public:
         report.setText ("The mastering report will appear here. Always listen to and independently check the result.");
         report.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff1c2330));
         report.setColour (juce::TextEditor::textColourId, juce::Colour (0xffd8e0ed));
-        setSize (760, 650);
+        addAndMakeVisible (feedbackTitle);
+        feedbackTitle.setText ("YOUR FEEDBACK  (local only; two ratings needed to adapt)", juce::dontSendNotification);
+        feedbackTitle.setColour (juce::Label::textColourId, juce::Colour (accent));
+        feedbackTitle.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        addAndMakeVisible (rating);
+        for (int i = 1; i <= 5; ++i) rating.addItem (juce::String (i) + (i == 1 ? " - Poor" : i == 5 ? " - Excellent" : " stars"), i);
+        rating.setTextWhenNothingSelected ("Your rating");
+        addAndMakeVisible (reason);
+        for (const auto* name : { "No extra detail", "Too loud", "Too quiet", "Too bright", "Too dark", "Too compressed", "Other" })
+            reason.addItem (name, reason.getNumItems() + 1);
+        reason.setSelectedId (1);
+        addAndMakeVisible (saveFeedback);
+        saveFeedback.onClick = [this] { recordFeedback(); };
+        addAndMakeVisible (autoAdapt);
+        addAndMakeVisible (clearFeedback);
+        autoAdapt.setColour (juce::ToggleButton::textColourId, juce::Colour (0xffe8ecf2));
+        apex::desktop::FeedbackData feedback;
+        const auto loaded = feedbackStore.load (feedback);
+        autoAdapt.setToggleState (loaded.wasOk() ? feedback.automatic : false, juce::dontSendNotification);
+        if (loaded.failed()) status.setText (loaded.getErrorMessage(), juce::dontSendNotification);
+        else applyRecommendation (feedback);
+        autoAdapt.onClick = [this] {
+            const bool wanted = autoAdapt.getToggleState();
+            const auto result = feedbackStore.setAutomatic (wanted);
+            if (result.failed()) { autoAdapt.setToggleState (! wanted, juce::dontSendNotification); alert ("Feedback", result.getErrorMessage()); }
+        };
+        clearFeedback.onClick = [this] { confirmClearFeedback(); };
+        updateFeedbackControls();
+        setSize (820, 750);
     }
 
     bool isBusy() const { return busy; }
@@ -129,6 +159,20 @@ public:
         area.removeFromTop (10);
         status.setBounds (area.removeFromTop (32));
         area.removeFromTop (8);
+        area.removeFromBottom (8);
+        auto feedbackArea = area.removeFromBottom (112);
+        feedbackTitle.setBounds (feedbackArea.removeFromTop (25));
+        auto feedbackRow = feedbackArea.removeFromTop (36);
+        saveFeedback.setBounds (feedbackRow.removeFromRight (130));
+        feedbackRow.removeFromRight (8);
+        rating.setBounds (feedbackRow.removeFromLeft (145));
+        feedbackRow.removeFromLeft (8);
+        reason.setBounds (feedbackRow);
+        feedbackArea.removeFromTop (9);
+        auto bottom = feedbackArea.removeFromTop (34);
+        clearFeedback.setBounds (bottom.removeFromRight (130));
+        autoAdapt.setBounds (bottom);
+        area.removeFromBottom (8);
         report.setBounds (area);
     }
 
@@ -148,10 +192,15 @@ private:
                 const auto selected = fc.getResult();
                 if (! selected.existsAsFile()) return;
                 safe->input = selected;
+                safe->canRate = false;
+                safe->updateFeedbackControls();
+                apex::desktop::FeedbackData feedback;
+                const bool applied = safe->feedbackStore.load (feedback).wasOk() && safe->applyRecommendation (feedback);
                 safe->output = selected.getSiblingFile (selected.getFileNameWithoutExtension() + "_master.wav").getNonexistentSibling();
                 safe->inputPath.setText (selected.getFullPathName(), juce::dontSendNotification);
                 safe->outputPath.setText (safe->output.getFullPathName(), juce::dontSendNotification);
-                safe->status.setText ("Ready. Check the sound and loudness reference, then master your song.", juce::dontSendNotification);
+                safe->status.setText (applied ? "Applied settings from local ratings. Check or change them before mastering."
+                                             : "Ready. Check the sound and loudness reference, then master your song.", juce::dontSendNotification);
                 safe->start.setEnabled (true);
                 safe->chooseOutput.setEnabled (true);
             });
@@ -174,8 +223,9 @@ private:
 
     void setControlsEnabled (bool enabled)
     {
-        juce::Component* controls[] { &chooseInput, &chooseOutput, &start, &presets, &targets };
+        juce::Component* controls[] { &chooseInput, &chooseOutput, &start, &presets, &targets, &autoAdapt, &clearFeedback };
         for (auto* c : controls) c->setEnabled (enabled);
+        updateFeedbackControls();
     }
 
     void startMastering()
@@ -202,6 +252,9 @@ private:
         );
         static const char* targetValues[] = { "-14", "-16", "-11", "-9", "-23" };
         const int idx = juce::jlimit (0, 4, targets.getSelectedItemIndex());
+        usedPreset = presets.getSelectedId();
+        usedTarget = targets.getSelectedId();
+        canRate = false;
         busy = true;
         setControlsEnabled (false);
         status.setText ("Mastering... please keep this window open. Long songs can take several minutes.", juce::dontSendNotification);
@@ -225,26 +278,93 @@ private:
         worker.reset();
         busy = false;
         setControlsEnabled (true);
-        const bool saved = result.started && result.output.contains ("Distribution check") && output.existsAsFile();
+        const bool saved = result.started && (result.exitCode == 0 || result.exitCode == 3 || result.exitCode == 4)
+                        && apex::desktop::validReport (result.report) && output.existsAsFile();
         if (! result.started)
             status.setText ("Could not start mastering. See the report below.", juce::dontSendNotification);
         else if (result.exitCode == 0 && saved)
             status.setText ("Master saved. Listen to it and check it before release.", juce::dontSendNotification);
         else if ((result.exitCode == 3 || result.exitCode == 4) && saved)
             status.setText ("Saved, but automatic checks FAILED. Review the report before using it.", juce::dontSendNotification);
+        else if (result.started && result.exitCode == 0 && output.existsAsFile())
+            status.setText ("Master saved, but a structured summary is unavailable. See the engine log.", juce::dontSendNotification);
         else
             status.setText ("Mastering failed. Your original song was not changed.", juce::dontSendNotification);
-        report.setText ((saved ? "Output: " + output.getFullPathName() + "\n\n" : juce::String()) + result.output);
+        if (saved)
+        {
+            const auto summary = apex::desktop::makeSummary (result.report);
+            juce::File summaryFile;
+            const auto written = apex::desktop::saveSummary (output, summary, summaryFile);
+            const auto summaryLocation = written.wasOk() ? "Summary saved: " + summaryFile.getFullPathName() + "\n\n"
+                                                        : "Summary was not saved: " + written.getErrorMessage() + "\n\n";
+            report.setText (summaryLocation + summary + "\nENGINE LOG\n" + result.output);
+            if (written.failed()) status.setText (result.exitCode == 0 ? "Master saved, but summary could not be saved. See report."
+                                                                         : "Checks FAILED and summary could not be saved. See report.", juce::dontSendNotification);
+            canRate = true;
+            rating.setSelectedId (0, juce::dontSendNotification);
+            reason.setSelectedId (1, juce::dontSendNotification);
+            updateFeedbackControls();
+        }
+        else report.setText (result.output);
     }
 
-    juce::Label inputTitle, outputTitle, presetTitle, targetTitle, status, intro, inputPath, outputPath;
+    void updateFeedbackControls()
+    {
+        rating.setEnabled (! busy && canRate);
+        reason.setEnabled (! busy && canRate);
+        saveFeedback.setEnabled (! busy && canRate);
+    }
+
+    bool applyRecommendation (const apex::desktop::FeedbackData& feedback)
+    {
+        if (! autoAdapt.getToggleState()) return false;
+        int preset = 0, target = 0;
+        if (apex::desktop::FeedbackStore::recommend (feedback, preset, target))
+        {
+            presets.setSelectedId (preset, juce::dontSendNotification);
+            targets.setSelectedId (target, juce::dontSendNotification);
+            status.setText ("Applied your highest-rated settings from local feedback. You can change them.", juce::dontSendNotification);
+            return true;
+        }
+        return false;
+    }
+
+    void recordFeedback()
+    {
+        if (! canRate || busy) return;
+        const auto result = feedbackStore.record ({ usedPreset, usedTarget, rating.getSelectedId(), reason.getSelectedId() });
+        if (result.failed()) { alert ("Feedback not saved", result.getErrorMessage()); return; }
+        canRate = false;
+        updateFeedbackControls();
+        status.setText ("Feedback saved locally. Future automatic choices use ratings, not song audio.", juce::dontSendNotification);
+    }
+
+    void confirmClearFeedback()
+    {
+        juce::Component::SafePointer<MasteringView> safe (this);
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Clear local feedback?",
+            "This removes all saved ratings and reasons from this computer. Your songs and summaries are not deleted.",
+            "Clear feedback", "Cancel", nullptr, juce::ModalCallbackFunction::create ([safe] (int choice) {
+                // showOkCancelBox returns 1 only for OK; Cancel, Escape and close return 0.
+                if (safe == nullptr || choice != 1) return;
+                const auto result = safe->feedbackStore.clear (safe->autoAdapt.getToggleState());
+                if (result.failed()) safe->alert ("Feedback not cleared", result.getErrorMessage());
+                else safe->status.setText ("Local feedback cleared. No previously learned preference will be used.", juce::dontSendNotification);
+            }));
+    }
+
+    juce::Label inputTitle, outputTitle, presetTitle, targetTitle, status, intro, inputPath, outputPath, feedbackTitle;
     juce::TextButton chooseInput { "Choose song" }, chooseOutput { "Save as..." }, start { "MASTER MY SONG" };
-    juce::ComboBox presets, targets;
+    juce::ComboBox presets, targets, rating, reason;
+    juce::ToggleButton autoAdapt { "Auto-select highly rated preset + target on the next song" };
+    juce::TextButton saveFeedback { "Save feedback" }, clearFeedback { "Clear feedback" };
+    apex::desktop::FeedbackStore feedbackStore { apex::desktop::FeedbackStore::defaultFile() };
     juce::TextEditor report;
     juce::File input, output;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<JobThread> worker;
-    bool busy = false;
+    bool busy = false, canRate = false;
+    int usedPreset = 0, usedTarget = 0;
 };
 
 class MainWindow final : public juce::DocumentWindow

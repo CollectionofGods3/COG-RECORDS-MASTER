@@ -1,4 +1,6 @@
 #include "../Source/desktop/MasteringJob.h"
+#include "../Source/desktop/MasteringReport.h"
+#include "../Source/desktop/Feedback.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -49,6 +51,41 @@ int main (int argc, char** argv)
         std::fprintf (stderr, "%s\n", success.output.toRawUTF8());
     require (success.started && success.exitCode == 0 && output.existsAsFile(), "mastering job failed");
     require (success.output.contains ("Distribution check"), "report missing");
+    require (apex::desktop::validReport (success.report), "structured report missing");
+    require (success.report.getProperty ("preset", "").toString() == "Transparent", "wrong preset in report");
+    require ((int) success.report.getProperty ("bits", 0) == 24, "wrong bit depth in report");
+    require (! success.output.contains ("APEX_MACHINE_REPORT:"), "machine data leaked into log");
+    const auto summary = apex::desktop::makeSummary (success.report);
+    require (summary.contains ("BEFORE AND AFTER") && summary.contains ("built-in stages, not third-party plugins"), "summary incomplete");
+    require (summary.contains ("not a diagnosis of the mix"), "summary must state limits");
+    juce::File summaryFile;
+    require (apex::desktop::saveSummary (output, summary, summaryFile).wasOk(), "save summary");
+    require (summaryFile.loadFileAsString() == summary, "summary contents");
+    juce::File duplicate;
+    require (apex::desktop::saveSummary (output, "replacement", duplicate).failed(), "summary must not overwrite");
+    require (summaryFile.loadFileAsString() == summary, "original summary changed");
     require (input.existsAsFile(), "source file removed");
+
+    const auto feedbackFile = dir.getChildFile ("feedback.json");
+    apex::desktop::FeedbackStore store (feedbackFile);
+    apex::desktop::FeedbackData data;
+    require (store.load (data).wasOk() && data.automatic && data.entries.isEmpty(), "feedback defaults");
+    int preset = 0, target = 0;
+    require (! apex::desktop::FeedbackStore::recommend (data, preset, target), "no feedback should not recommend");
+    require (store.record ({ 1, 1, 0, 1 }).failed(), "invalid rating accepted");
+    require (store.record ({ 1, 1, 1, 2 }).wasOk() && store.record ({ 1, 1, 2, 2 }).wasOk(), "negative ratings");
+    require (store.load (data).wasOk() && ! apex::desktop::FeedbackStore::recommend (data, preset, target), "negative ratings must not recommend a pair");
+    require (store.record ({ 2, 3, 5, 1 }).wasOk(), "first rating");
+    require (store.load (data).wasOk() && ! apex::desktop::FeedbackStore::recommend (data, preset, target), "one rating should not select settings");
+    require (store.record ({ 2, 3, 4, 2 }).wasOk(), "second rating");
+    require (store.load (data).wasOk() && apex::desktop::FeedbackStore::recommend (data, preset, target), "positive pair should be recommended");
+    require (preset == 2 && target == 3, "wrong preferred settings");
+    require (! feedbackFile.loadFileAsString().contains ("input song") && ! feedbackFile.loadFileAsString().contains ("mastered song"), "feedback must not store paths");
+    require (store.setAutomatic (false).wasOk() && store.load (data).wasOk() && ! data.automatic, "opt-out did not persist");
+    require (store.clear (false).wasOk() && store.load (data).wasOk() && data.entries.isEmpty() && ! data.automatic, "clear must preserve opt-out");
+    require (feedbackFile.replaceWithText ("invalid json"), "make malformed feedback");
+    require (store.record ({ 1, 1, 5, 1 }).failed(), "corrupt feedback must not be overwritten");
+    require (feedbackFile.loadFileAsString() == "invalid json", "corrupt feedback unexpectedly changed");
+    require (store.clear (false).wasOk() && store.load (data).wasOk() && data.entries.isEmpty() && ! data.automatic, "clear must recover malformed feedback");
     std::puts ("Desktop mastering job tests passed");
 }

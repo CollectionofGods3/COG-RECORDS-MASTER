@@ -46,7 +46,9 @@ clip. Deliver the bit depth and sample rate requested by your distributor; 24-bi
 
 The **Apex Master Desktop** app lets you choose a finished mono or stereo song, select a
 preset and loudness reference, and save a 24-bit WAV. It runs the same CLI engine locally;
-your audio is not uploaded to a server. A DAW is not required. See the
+your audio is not uploaded to a server. After processing it displays and saves a
+measurement-based summary, and optional local ratings can guide future preset/target
+selection. This is not stem mixing or an AI model that learns audio. A DAW is not required. See the
 [Windows desktop guide](docs/WINDOWS_DESKTOP.md) for the packaging and first-use steps.
 The app is a pre-release build: listen to and independently check the result before use.
 
@@ -125,4 +127,5 @@ The project source is proprietary to Collection Of Gods PTY Ltd; see [LICENSE](L
 COG Records is its record label. This notice does not license third-party components.
 JUCE is separately licensed under AGPLv3 or commercial terms. Before distributing a
 proprietary build, obtain an appropriate JUCE commercial license and review all
-third-party obligations and the exact legal owner name with qualified counsel.
+third-party obligations and the exact legal owner name with qualified counsel. See
+[JUCE licensing notes](docs/JUCE_LICENSING.md) for current tiers and official references.

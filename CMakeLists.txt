@@ -41,3 +41,21 @@ target_compile_definitions(apex-master-cli PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(apex-master-cli PRIVATE juce::juce_audio_formats juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(apex-dsp-tests tests/dsp_tests.cpp)
+    add_test(NAME dsp-unit COMMAND apex-dsp-tests)
+
+    juce_add_console_app(apex-plugin-tests PRODUCT_NAME "Apex plugin tests")
+    target_sources(apex-plugin-tests PRIVATE tests/plugin_tests.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_compile_definitions(apex-plugin-tests PRIVATE
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_link_libraries(apex-plugin-tests PRIVATE juce::juce_audio_utils juce::juce_dsp
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    add_test(NAME plugin-processor COMMAND $<TARGET_FILE:apex-plugin-tests>)
+
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME cli-regressions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.py $<TARGET_FILE:apex-master-cli>)
+    add_test(NAME dsp-reference COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify.py $<TARGET_FILE:apex-master-cli>)
+endif()

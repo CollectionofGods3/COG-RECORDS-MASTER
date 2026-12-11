@@ -36,7 +36,8 @@ def tp_db(x):
     up = resample_poly(x, 8, 1, axis=0)
     return 20 * np.log10(np.max(np.abs(up)))
 
-d = tempfile.mkdtemp()
+tmp = tempfile.TemporaryDirectory()
+d = tmp.name
 src = os.path.join(d, "mix.wav")
 sf.write(src, mix, fs, subtype="PCM_24")
 print(f"source: {meter.integrated_loudness(mix):.2f} LUFS, TP {tp_db(mix):.2f} dBTP")
@@ -47,6 +48,8 @@ for target, preset, bits in cases:
     out = os.path.join(d, f"out_{preset}_{-target}.wav")
     r = subprocess.run([cli, src, out, "--target", str(target), "--preset", preset, "--bits", str(bits)],
                        capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"CLI failed for {preset} (exit {r.returncode}):\n{r.stdout}\n{r.stderr}")
     y, _ = sf.read(out)
     lufs, tp = meter.integrated_loudness(y), tp_db(y)
     ok = abs(lufs - target) <= 0.5 and tp <= -1.0 + 0.1 and r.returncode == 0
@@ -58,8 +61,10 @@ for target, preset, bits in cases:
 quiet = os.path.join(d, "quiet.wav"); sf.write(quiet, mix * 0.3, fs, subtype="FLOAT")
 out = os.path.join(d, "null.wav")
 src_lufs = meter.integrated_loudness(mix * 0.3)
-subprocess.run([cli, quiet, out, "--no-autogain", "--preset", "Transparent",
-                "--set", "hpfFreq=10", "--set", "monoBelow=0", "--bits", "32"], capture_output=True)
+r = subprocess.run([cli, quiet, out, "--no-autogain", "--preset", "Transparent",
+                    "--set", "hpfFreq=10", "--set", "monoBelow=0", "--bits", "32"], capture_output=True, text=True)
+if r.returncode != 0:
+    raise RuntimeError(f"CLI failed for null test (exit {r.returncode}):\n{r.stdout}\n{r.stderr}")
 y, _ = sf.read(out)
 x = mix * 0.3
 # The chain's only intended changes with these settings are its minimum-phase subsonic HPF
@@ -72,4 +77,5 @@ xh, yh = ref[fs:-fs], y[fs:-fs]
 resid = 20 * np.log10(np.sqrt(np.mean((yh - xh) ** 2)) / np.sqrt(np.mean(xh ** 2)))
 print(f"[{'PASS' if resid < -60 else 'FAIL'}] null test residual {resid:.1f} dB relative (full band, vs. reference with same HPF)")
 fails += resid >= -60
+tmp.cleanup()
 sys.exit(1 if fails else 0)

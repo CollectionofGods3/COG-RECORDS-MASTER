@@ -1,77 +1,108 @@
 # Apex Master
 
-A mastering plugin (VST3 / AU / Standalone) plus a command-line tool that share one DSP engine.
-It takes a finished stereo mix and turns it into a release-ready master that lands on a
-streaming loudness target without clipping when the stores encode it.
+A mastering plugin (VST3 / AU / Standalone) and command-line tool sharing one DSP engine.
+It processes a finished mono or stereo mix with EQ, compression, stereo processing and a
+true-peak-aware limiter. Loudness and peak readings are estimates; check the final file and
+any lossy encodes independently before distribution.
 
 ```
 in ─► Input Trim ─► Subsonic HPF (LR4) ─► Tone EQ ─► Glue Comp ─► Analog Color (4x OS)
    ─► DC block ─► Stereo (M/S width + mono bass) ─► Limiter Drive ─► True-Peak Limiter ─► out
-                                                              └─► BS.1770 / R128 meter
+                                                              └─► loudness / peak meter
 ```
 
 | Stage | What it does |
 |---|---|
-| Subsonic HPF | 24 dB/oct Linkwitz-Riley. Removes rumble that wastes limiter headroom. |
-| Tone EQ | Low shelf, mid bell and "Air" high shelf (RBJ biquads, double-precision state). |
-| Glue Comp | Stereo-linked, soft 6 dB knee. The sidechain is high-passed at 90 Hz so the kick doesn't pump the mix. Parallel mix. |
-| Analog Color | Asymmetric tanh saturation (even + odd harmonics) at 4x oversampling. When it's off the stage is bit-transparent; switching it on crossfades over 20 ms. |
-| Stereo | M/S width and mono-below-X Hz (bass stays centred so it translates to club systems and vinyl). |
-| True-Peak Limiter | 1.5 ms look-ahead, linked. The gain computer is a sliding-minimum hold plus a matched box filter, so it can't overshoot and attacks smoothly. Peaks are detected with 8x × 32-tap interpolation, which is stricter than the 4x in BS.1770. |
-| Meter | Momentary, short-term and integrated LUFS (gated), LRA (EBU 3342), max true peak, and how far you are from the target. |
+| Subsonic HPF | 24 dB/oct Linkwitz-Riley; reduces rumble. |
+| Tone EQ | Low shelf, mid bell and air high shelf (RBJ biquads, double-precision state). |
+| Glue Comp | Stereo-linked, soft 6 dB knee; 90 Hz sidechain high-pass and parallel mix. |
+| Analog Color | Asymmetric tanh saturation at 4x oversampling. When off, the stage uses an integer-delayed dry path; switching on crossfades over 20 ms. |
+| Stereo | M/S width and mono-below-X Hz. |
+| Limiter | Linked 1.5 ms look-ahead, with an 8x interpolated input peak estimate and a sample-level safety clip. Changes in gain and clipping can create new inter-sample peaks; measure the output. |
+| Meter | Momentary, short-term and gated integrated loudness, estimated LRA and maximum true peak. The loudness calculations are based on BS.1770 / EBU R128, but full standards compliance has not been established. |
 
-## Delivery targets (Target menu / `--target`)
+## Suggested delivery references
 
-| Platform | Integrated | Ceiling |
+The plugin's **Target** menu changes the displayed loudness reference; it does **not**
+automatically change the drive or ceiling. The suggested drive change is approximate,
+especially when limiting. The CLI `--target` takes a numeric LUFS value instead.
+These are starting points, not guaranteed platform requirements; check current distributor
+guidelines and your own encoded files.
+
+| Reference | Integrated | Suggested ceiling |
 |---|---|---|
-| Spotify / YouTube / Tidal / Amazon | −14 LUFS | −1 dBTP |
+| Streaming | −14 LUFS | −1 dBTP |
 | Apple Music | −16 LUFS | −1 dBTP |
-| SoundCloud / competitive | −11 LUFS | −1 dBTP |
+| Competitive | −11 LUFS | −1 dBTP |
 | Club / DJ | −9 LUFS | −1 dBTP |
-| Broadcast (EBU R128) | −23 LUFS | −1 dBTP |
+| Broadcast EBU R128 | −23 LUFS | −1 dBTP |
 
-Deliver to your distributor (DistroKid, TuneCore, CD Baby and so on) as **24-bit WAV at
-44.1 kHz or 48 kHz**, the same rate you mixed at. Only use 16-bit when a store insists. The
-CLI adds TPDF dither automatically when you choose 16-bit.
+A −1 dBTP ceiling reduces headroom risk but does not guarantee a lossy encode will not
+clip. Deliver the bit depth and sample rate requested by your distributor; 24-bit WAV at
+44.1 or 48 kHz is a common choice. The CLI adds TPDF dither for 16-bit output.
 
-## Command-line tool: master a whole song in one command
+## Command-line tool
 
 ```bash
 apex-master-cli mix.wav master.wav --preset "Punch" --target -14
+apex-master-cli mix.wav --analyze
+apex-master-cli --list-presets
 ```
 
-It runs repeated passes, adjusting the limiter drive until the integrated loudness is within
-0.1 LU of the target. Then it re-reads the written file and prints a pass/fail
-distribution check. Options:
-`--preset`, `--list-presets`, `--target`, `--ceiling`, `--bits 16|24|32`, `--set param=value`,
-`--analyze`, `--no-autogain`.
+The CLI attempts up to eight passes, adjusting limiter drive between −24 and +30 dB. It
+stops early when within 0.1 LU, but limiting, short or quiet input, and drive bounds can
+prevent convergence. It re-reads the encoded file and checks its estimated true peak and
+loudness. The distribution check accepts loudness within 0.5 LU and a peak up to 0.05 dB
+above the requested ceiling; for stricter delivery, set additional headroom. A failed
+check returns a nonzero exit code, but the successfully written output is retained for
+inspection. `--no-autogain` runs one pass and skips the loudness target check.
+
+Options: `--preset name|number`, `--target LUFS` (−70 to 0), `--ceiling dBTP` (−20 to 0),
+`--bits 16|24|32`, `--set param=value` (repeatable), `--analyze`, `--no-autogain`.
+For example, `--set midQ=0.8 --set limDrive=3`. The parameter IDs and ranges are in
+`Source/PluginProcessor.cpp`; CLI `limDrive` additionally permits −24 to +30 dB, and
+`limCeiling` permits −20 to 0 dB. Explicit `--ceiling` takes precedence over
+`--set limCeiling=...`.
+
+Input must be non-empty mono or stereo audio; mastering requires at least 44.1 kHz
+(analysis supports 8–384 kHz). Surround input is rejected rather than silently discarded.
+Output is WAV (16/24-bit PCM or 32-bit float) or FLAC (16/24-bit). 32-bit FLAC is not
+supported. The CLI currently holds entire audio files in memory. It rejects the input
+path or an output symlink as the destination, writes to a temporary file alongside the
+destination, and replaces any existing destination only after writing and re-reading it.
+Back up important masters before overwriting them.
+
+Exit codes: `0` success, `1` input/output error, `2` invalid arguments, `3` true-peak
+check failed, `4` loudness target could not be met or measured. `--analyze` only measures
+the input and does not enforce distribution checks.
 
 Presets: Transparent, Warm Analog, Bright & Open, Punch (Hip-Hop/Afrobeats), Vocal Forward, Loud & Dense.
 
-## Build
+## Build and test
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release -j
+python3 -m pip install -r tests/requirements.txt
+ctest --test-dir build -C Release --output-on-failure
 ```
-On Linux, install these first: `pkg-config libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxrender-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev`.
-JUCE 8.0.4 is fetched automatically. Push to GitHub and `.github/workflows/build.yml` builds
-the macOS (VST3 + AU, universal), Windows (VST3) and Linux binaries.
 
-## Verification (`tests/verify.py`)
+JUCE 8.0.4 is fetched automatically, or a local `JUCE/` checkout is used. On Linux,
+install `pkg-config libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev
+libxext-dev libxrender-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev
+libgl1-mesa-dev`. The processor test requires a display; on headless Linux install `xvfb`
+and `xauth` and run `xvfb-run -a ctest --test-dir build -C Release --output-on-failure`.
+Set `-DBUILD_TESTING=OFF` at configure time to build without the test targets or Python.
 
-An independent reference checks the engine: pyloudnorm for BS.1770 loudness and scipy for 8x
-true peak.
+Tests include allocation and block-size checks for the DSP, plugin processor state/layout
+and automation smoke tests, CLI safety and format regressions, and independent loudness
+and peak comparisons using pyloudnorm and scipy. CI runs all tests on Linux and the C++
+tests on macOS and Windows. These tests are not a substitute for standards certification,
+real-host testing, or checking lossy encodes.
 
-| Case | Measured | True peak |
-|---|---|---|
-| Transparent → −14 | −13.95 LUFS | −1.39 dBTP |
-| Punch → −14 | −13.95 LUFS | −2.35 dBTP |
-| Warm → −16 | −15.95 LUFS | −4.68 dBTP |
-| Loud → −9 (16-bit) | −8.90 LUFS | −0.99 dBTP |
-| Bright → −11 | −10.90 LUFS | −1.01 dBTP |
-| Null test (neutral settings) | residual −147 dB | – |
+## Licensing
 
-## License note
-JUCE is dual-licensed: AGPLv3, or a commercial licence (free tier up to $50k revenue). Get the
-right licence before you sell the plugin.
+The repository does not currently specify a license for its own source code. JUCE is
+available under AGPLv3 or commercial terms; consult its current license and determine the
+appropriate terms before distributing a build. The project owner must choose and add the
+license for this repository.

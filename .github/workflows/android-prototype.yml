@@ -45,9 +45,19 @@ jobs:
       - name: Generate Android project
         run: xvfb-run -a JUCE/extras/Projucer/Builds/LinuxMakefile/build/Projucer --resave ApexMasterAndroid.jucer
       - name: Build development-only debug APK
-        working-directory: Builds/Android
         shell: bash
         run: |
+          if [ ! -d Builds/Android ]; then
+            echo "::error title=android export::Projucer did not create Builds/Android"
+            ls -la | sed 's/^/::notice title=repo root:: /'
+            exit 1
+          fi
+          cd Builds/Android
+          if [ ! -f gradlew ]; then
+            echo "::error title=android export::gradlew missing in Builds/Android"
+            ls -la | sed 's/^/::notice title=android dir:: /'
+            exit 1
+          fi
           chmod +x gradlew
           set -o pipefail
           ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug 2>&1 | tee gradle-build.log

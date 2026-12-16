@@ -40,6 +40,17 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.2.11394342'
+      # The JUCE-generated juceSigning config expects the standard Android
+      # debug keystore, which only exists after Android Studio has run once.
+      - name: Create Android debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Build pinned Projucer
         run: make -C JUCE/extras/Projucer/Builds/LinuxMakefile CONFIG=Release -j2
       - name: Generate Android project

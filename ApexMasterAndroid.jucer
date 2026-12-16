@@ -8,8 +8,8 @@
   <EXPORTFORMATS>
     <ANDROIDSTUDIO targetFolder="Builds/Android" androidMinimumSDK="28" androidTargetSDK="34" androidInternetNeeded="0" microphonePermissionNeeded="0" androidExternalWriteNeeded="0" androidReadMediaAudioPermission="0" androidReadMediaImagesPermission="0" androidReadMediaVideoPermission="0" androidManifestCustomXmlElements="&lt;manifest xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;&lt;application android:allowBackup=&quot;false&quot; /&gt;&lt;/manifest&gt;">
       <CONFIGURATIONS>
-        <CONFIGURATION name="Debug" isDebug="1" androidArchitectures="armeabi-v7a arm64-v8a" headerPath="third_party/signalsmith-stretch/include" />
-        <CONFIGURATION name="Release" isDebug="0" androidArchitectures="armeabi-v7a arm64-v8a" headerPath="third_party/signalsmith-stretch/include" />
+        <CONFIGURATION name="Debug" isDebug="1" androidArchitectures="armeabi-v7a arm64-v8a" headerPath="../../third_party/signalsmith-stretch/include" />
+        <CONFIGURATION name="Release" isDebug="0" androidArchitectures="armeabi-v7a arm64-v8a" headerPath="../../third_party/signalsmith-stretch/include" />
       </CONFIGURATIONS>
       <MODULEPATHS>
         <MODULEPATH id="juce_audio_basics" path="JUCE/modules" />

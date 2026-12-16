@@ -73,6 +73,7 @@ jobs:
               payload=$(sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
               echo "::error title=$1::$payload"
             }
+            grep -E 'error:' gradle-build.log | grep -vE 'Werror|error generated' | tail -5 | emit "clang error"
             grep -E ': error:|error generated|FAILED:|build stopped|What went wrong' gradle-build.log | tail -5 | emit "build error"
             last=$(grep -nE ': error:|error generated|FAILED:|Killed|signal|build stopped|What went wrong' gradle-build.log | tail -1 | cut -d: -f1 || true)
             if [ -n "$last" ]; then

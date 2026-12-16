@@ -36,12 +36,30 @@ jobs:
       - name: Build (macOS and Windows)
         if: runner.os != 'Linux'
         run: cmake --build build --config Release --parallel 2
+      # Raw job logs are served from hosts some environments cannot reach, so
+      # mirror every failing ctest line into a check-run annotation (visible
+      # through the GitHub API) before failing the step.
       - name: Test (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a ctest --test-dir build -C Release --output-on-failure
+        shell: bash
+        run: |
+          xvfb-run -a ctest --test-dir build -C Release --output-on-failure | tee ctest-out.txt
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            grep -E 'Failed|failed' ctest-out.txt | sed 's/^/::error title=ctest failure::/' || true
+            exit "$code"
+          fi
       - name: Test processor and DSP (macOS and Windows)
         if: runner.os != 'Linux'
-        run: ctest --test-dir build -C Release --output-on-failure -E "cli-regressions|dsp-reference"
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure -E "cli-regressions|dsp-reference" | Tee-Object -FilePath ctest-out.txt
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path ctest-out.txt -Pattern 'Failed' | ForEach-Object {
+              Write-Host "::error title=ctest failure::$($_.Line.Trim())"
+            }
+            exit $LASTEXITCODE
+          }
       # Raw job logs are served from hosts some environments cannot reach, so
       # keep ctest's own per-test log as an artifact when something fails.
       - name: Upload ctest logs

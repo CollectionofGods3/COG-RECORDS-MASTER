@@ -64,6 +64,8 @@ jobs:
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             # Raw job logs may be unreachable; mirror the reason into annotations.
+            echo "::error title=gradle exit code::$code"
+            tail -n 40 gradle-build.log | sed 's/^/::error title=gradle tail:: /'
             line=$(grep -n 'What went wrong' gradle-build.log | tail -1 | cut -d: -f1 || true)
             if [ -n "$line" ]; then
               sed -n "${line},$((line+25))p" gradle-build.log | sed 's/^/::error title=gradle failure:: /'

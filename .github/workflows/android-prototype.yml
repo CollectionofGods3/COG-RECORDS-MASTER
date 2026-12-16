@@ -3,6 +3,12 @@
 name: Android prototype (debug)
 on:
   workflow_dispatch:
+  # workflow_dispatch is only registered once this file exists on the default
+  # branch, so the prototype branch also builds on push until the branch is
+  # merged; scope it to this branch so main stays manual-only.
+  push:
+    branches:
+      - arena/1bab5b21-cog-records-master
 permissions:
   contents: read
 jobs:

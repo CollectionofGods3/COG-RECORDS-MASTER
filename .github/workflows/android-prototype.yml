@@ -66,12 +66,13 @@ jobs:
           if [ "$code" -ne 0 ]; then
             # Raw job logs may be unreachable; mirror the reason into annotations.
             echo "::error title=gradle exit code::$code"
-            tail -n 40 gradle-build.log | sed 's/^/::error title=gradle tail:: /'
-            line=$(grep -n 'What went wrong' gradle-build.log | tail -1 | cut -d: -f1 || true)
-            if [ -n "$line" ]; then
-              sed -n "${line},$((line+25))p" gradle-build.log | sed 's/^/::error title=gradle failure:: /'
+            # Context around the last real diagnostic (skip compiler flag text).
+            last=$(grep -nE ': error:|error generated|FAILED:|Killed|signal|build stopped|What went wrong' gradle-build.log | tail -1 | cut -d: -f1 || true)
+            if [ -n "$last" ]; then
+              start=$(( last > 15 ? last - 15 : 1 ))
+              sed -n "${start},$((last + 30))p" gradle-build.log | sed 's/^/::error title=gradle context:: /'
             fi
-            grep -E "^e: |error:|CMake Error|Execution failed for task" gradle-build.log | head -30 | sed 's/^/::error title=gradle error:: /' || true
+            tail -n 25 gradle-build.log | sed 's/^/::error title=gradle tail:: /'
             exit "$code"
           fi
       - name: Inspect prototype package and permissions

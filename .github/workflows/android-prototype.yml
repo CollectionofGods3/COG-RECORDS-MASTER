@@ -59,9 +59,10 @@ jobs:
             exit 1
           fi
           chmod +x gradlew
-          set -o pipefail
-          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug 2>&1 | tee gradle-build.log
-          code=${PIPESTATUS[0]}
+          # GitHub's explicit bash shell runs with -e and pipefail, so guard
+          # the pipeline with || to reach the annotation block below.
+          code=0
+          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug 2>&1 | tee gradle-build.log || code=$?
           if [ "$code" -ne 0 ]; then
             # Raw job logs may be unreachable; mirror the reason into annotations.
             echo "::error title=gradle exit code::$code"

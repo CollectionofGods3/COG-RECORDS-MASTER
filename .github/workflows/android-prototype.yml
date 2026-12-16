@@ -64,23 +64,25 @@ jobs:
           code=0
           ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug 2>&1 | tee gradle-build.log || code=$?
           if [ "$code" -ne 0 ]; then
-            # Raw job logs may be unreachable; mirror the reason into annotations.
-            echo "::error title=gradle exit code::$code"
-            # GitHub keeps only ~10 workflow annotations per step, so each
-            # block below is ONE annotation with %0A line separators.
+            # Raw job logs may be unreachable; mirror the reason into
+            # annotations. GitHub keeps ~10 per step, so each block is ONE
+            # annotation with %0A line separators; set +e keeps empty greps
+            # from aborting the block under the shell's -e.
+            set +e
             emit () { # $1=title, stdin=payload
               local payload
               payload=$(sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
               echo "::error title=$1::$payload"
             }
+            echo "::error title=gradle exit code::$code"
+            tail -n 25 gradle-build.log | emit "gradle tail"
             grep -E 'error:' gradle-build.log | grep -vE 'Werror|error generated' | tail -5 | emit "clang error"
-            grep -E ': error:|error generated|FAILED:|build stopped|What went wrong' gradle-build.log | tail -5 | emit "build error"
-            last=$(grep -nE ': error:|error generated|FAILED:|Killed|signal|build stopped|What went wrong' gradle-build.log | tail -1 | cut -d: -f1 || true)
+            grep -E ': error:|error generated|FAILED:|build stopped|What went wrong|FAILURE:' gradle-build.log | tail -5 | emit "build error"
+            last=$(grep -nE ': error:|error generated|FAILED:|Killed|build stopped|What went wrong|FAILURE:' gradle-build.log | tail -1 | cut -d: -f1)
             if [ -n "$last" ]; then
               start=$(( last > 10 ? last - 10 : 1 ))
               sed -n "${start},$((last + 20))p" gradle-build.log | head -40 | emit "gradle context"
             fi
-            tail -n 15 gradle-build.log | emit "gradle tail"
             exit "$code"
           fi
       - name: Inspect prototype package and permissions

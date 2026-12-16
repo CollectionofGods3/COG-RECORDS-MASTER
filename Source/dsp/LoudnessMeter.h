@@ -3,7 +3,6 @@
 // gated integrated loudness, loudness range (EBU Tech 3342) and max true peak.
 // process() runs on the audio thread; getters are lock-free (atomics).
 #include <atomic>
-#include <vector>
 #include <array>
 #include <cmath>
 #include <algorithm>
@@ -46,6 +45,16 @@ public:
         truePeakDb.store ((float) gainToDb (tpMax));
     }
 
+    // End-of-stream only: flush the interpolator without extending loudness windows.
+    // Subsequent process() calls start with a zero-padded interpolation history.
+    void finishTruePeak()
+    {
+        for (int i = 0; i < TruePeakInterpolator::kTaps; ++i)
+            for (int k = 0; k < nCh; ++k)
+                tpMax = std::max (tpMax, tp.pushAndPeak (k, 0.0));
+        truePeakDb.store ((float) gainToDb (tpMax));
+    }
+
     float getMomentary()  const { return momentary.load(); }
     float getShortTerm()  const { return shortTerm.load(); }
     float getShortTermMax() const { return shortTermMax.load(); }
@@ -64,7 +73,7 @@ private:
         pre.reset(); rlb.reset(); tp.reset();
         acc = { 0, 0 }; subCount = 0; ringPos = 0; ringFill = 0;
         ring.fill (0.0);
-        intCount.assign (kBins, 0); intPower.assign (kBins, 0.0); stHist.assign (kBins, 0);
+        intCount.fill (0); intPower.fill (0.0); stHist.fill (0);
         tpMax = 0;
         momentary = shortTerm = shortTermMax = integrated = -70.0f; lra = 0.0f; truePeakDb = -150.0f;
     }
@@ -139,8 +148,8 @@ private:
     TruePeakInterpolator tp;
     std::array<double, 2> acc {};
     std::array<double, kRing> ring {};
-    std::vector<long> intCount, stHist;
-    std::vector<double> intPower;
+    std::array<long, kBins> intCount {}, stHist {};
+    std::array<double, kBins> intPower {};
     double tpMax = 0;
     std::atomic<bool> resetFlag { false };
     std::atomic<float> momentary { -70 }, shortTerm { -70 }, shortTermMax { -70 }, integrated { -70 },

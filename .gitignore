@@ -1,3 +1,7 @@
 JUCE/
 build/
 *.wav
+
+# Projucer-generated Android project; keep source and .jucer as the inputs.
+Builds/Android/
+JuceLibraryCode/

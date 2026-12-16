@@ -1,0 +1,73 @@
+# Exploratory build only: this is not a release or a phone compatibility test.
+# Saving/export, feedback and vocal features are not complete in the prototype.
+name: Android prototype (debug)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debug-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out pinned JUCE
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.4
+          path: JUCE
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile-check Android cache JNI calls on host
+        run: |
+          g++ -std=c++20 -fsyntax-only -pthread -Wall -Wextra -Wpedantic \
+            -I JUCE/modules -I "$JAVA_HOME/include" -I "$JAVA_HOME/include/linux" \
+            tests/android_cache_jni_compile.cpp
+      - name: Projucer build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxrender-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libcurl4-openssl-dev xvfb xauth
+      - name: Install JUCE Android toolchain versions
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.2.11394342'
+      - name: Build pinned Projucer
+        run: make -C JUCE/extras/Projucer/Builds/LinuxMakefile CONFIG=Release -j2
+      - name: Generate Android project
+        run: xvfb-run -a JUCE/extras/Projucer/Builds/LinuxMakefile/build/Projucer --resave ApexMasterAndroid.jucer
+      - name: Build development-only debug APK
+        working-directory: Builds/Android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug
+      - name: Inspect prototype package and permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find Builds/Android/app/build/outputs/apk -type f -name '*debug*.apk')
+          if (( ${#apks[@]} == 0 )); then echo "No debug APK found"; exit 1; fi
+          aapt="$ANDROID_HOME/build-tools/34.0.0/aapt"
+          for apk in "${apks[@]}"; do
+            echo "Inspecting $apk"
+            badging="$("$aapt" dump badging "$apk")"
+            printf '%s\n' "$badging"
+            grep -F "sdkVersion:'28'" <<< "$badging"
+            grep -F "native-code:" <<< "$badging" | grep -F "'armeabi-v7a'" | grep -F "'arm64-v8a'"
+            permissions="$("$aapt" dump permissions "$apk")"
+            printf '%s\n' "$permissions"
+            if grep -E 'android\.permission\.(INTERNET|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO)' <<< "$permissions"; then
+              echo "Unexpected network, recording or broad storage permission" >&2
+              exit 1
+            fi
+            "$aapt" dump xmltree "$apk" AndroidManifest.xml | grep -E 'android:allowBackup\(0x[[:xdigit:]]+\)=\(type 0x12\)0x0'
+          done
+      - name: Upload development-only APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApexMaster-Android-prototype-debug
+          path: Builds/Android/app/build/outputs/apk/**/*debug*.apk
+          if-no-files-found: error
+          retention-days: 7

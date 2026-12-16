@@ -2,14 +2,14 @@
 // Look-ahead, stereo-linked, true-peak-aware brickwall limiter.
 //
 // Gain computation (per sample, linked across channels):
-//   g_req(n) = min(1, ceiling / truePeak(n))          true peak from 4x interpolation
+//   g_req(n) = min(1, ceiling / truePeak(n))          true peak from 8x interpolation
 //   h(n)     = min over g_req[n .. n+L]                 (sliding-window minimum, O(1) amortised)
 //   g(n)     = mean of h[n-L+1 .. n]                    (box filter -> smooth linear attack ramp)
-// The min-hold + equal-length box guarantees g(p) <= g_req(p) at every detected peak p,
-// i.e. no overshoot, with a click-free attack. Release is a one-pole recovery that can only
-// ever stay *below* the box output, so the guarantee holds through release too.
+// The min-hold and box smooth the attack; release remains below the box output.
+// Changing gain and sample clipping can introduce new inter-sample peaks, so the
+// output must still be measured independently against the desired ceiling.
 #include <vector>
-#include <deque>
+#include <utility>
 #include <cmath>
 #include <algorithm>
 #include "TruePeak.h"
@@ -27,6 +27,7 @@ public:
         delayLen = L + TruePeakInterpolator::kDelay;
         for (auto& d : delay) d.assign ((size_t) delayLen + 1, 0.0f);
         box.assign ((size_t) L, 1.0);
+        minQ.resize ((size_t) L + 2);
         reset();
         setRelease (releaseMs);
     }
@@ -35,7 +36,7 @@ public:
     {
         for (auto& d : delay) std::fill (d.begin(), d.end(), 0.0f);
         std::fill (box.begin(), box.end(), 1.0);
-        boxSum = L; boxPos = 0; dPos = 0; n = 0; env = 1.0; minQ.clear(); tp.reset();
+        boxSum = L; boxPos = 0; dPos = 0; n = 0; env = 1.0; qHead = qSize = 0; minGainSinceRead = 1.0; tp.reset();
     }
 
     int getLatency() const { return delayLen; }
@@ -59,10 +60,14 @@ public:
             const double gReq = peak > ceiling ? ceiling / peak : 1.0;
 
             // 2) Sliding minimum over the last L+1 requirements (monotonic deque).
-            while (! minQ.empty() && minQ.back().second >= gReq) minQ.pop_back();
-            minQ.emplace_back (n, gReq);
-            while (minQ.front().first <= n - (L + 1)) minQ.pop_front();
-            const double h = minQ.front().second;
+            // Expire first, leaving room for the new entry in the preallocated ring.
+            while (qSize > 0 && minQ[qHead].first <= n - (L + 1))
+            { qHead = (qHead + 1) % minQ.size(); --qSize; }
+            while (qSize > 0 && minQ[(qHead + qSize - 1) % minQ.size()].second >= gReq)
+                --qSize;
+            minQ[(qHead + qSize) % minQ.size()] = { n, gReq };
+            ++qSize;
+            const double h = minQ[qHead].second;
 
             // 3) Box filter -> linear attack ramp.
             boxSum += h - box[(size_t) boxPos];
@@ -96,7 +101,8 @@ private:
     long long n = 0;
     std::vector<float> delay[2];
     std::vector<double> box;
-    std::deque<std::pair<long long, double>> minQ;
+    std::vector<std::pair<long long, double>> minQ;
+    size_t qHead = 0, qSize = 0;
     TruePeakInterpolator tp;
 };
 } // namespace apex

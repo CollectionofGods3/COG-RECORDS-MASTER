@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<JUCERPROJECT name="Apex Master Prototype" projectType="guiapp" id="ApxMob" jucerFormatVersion="1" version="0.1.0" bundleIdentifier="za.co.collectionofgods.apexmaster.prototype" companyName="Collection Of Gods PTY Ltd" companyCopyright="Copyright Collection Of Gods PTY Ltd" cppLanguageStandard="20" useAppConfig="0" defines="JUCE_WEB_BROWSER=0&#10;JUCE_USE_CURL=0&#10;JUCE_USE_MP3AUDIOFORMAT=1">
+  <MAINGROUP id="ApxGrp" name="Apex Master Prototype">
+    <FILE id="MobM01" name="Main.cpp" compile="1" resource="0" file="Source/mobile/Main.cpp" />
+    <FILE id="EngM01" name="MasteringEngine.cpp" compile="1" resource="0" file="Source/engine/MasteringEngine.cpp" />
+    <FILE id="Mp3M01" name="Mp3Input.cpp" compile="1" resource="0" file="Source/cli/Mp3Input.cpp" />
+  </MAINGROUP>
+  <EXPORTFORMATS>
+    <ANDROIDSTUDIO targetFolder="Builds/Android" androidMinimumSDK="28" androidTargetSDK="34" androidInternetNeeded="0" microphonePermissionNeeded="0" androidExternalWriteNeeded="0" androidReadMediaAudioPermission="0" androidReadMediaImagesPermission="0" androidReadMediaVideoPermission="0" androidManifestCustomXmlElements="&lt;manifest xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;&lt;application android:allowBackup=&quot;false&quot; /&gt;&lt;/manifest&gt;">
+      <CONFIGURATIONS>
+        <CONFIGURATION name="Debug" isDebug="1" androidArchitectures="armeabi-v7a arm64-v8a" headerPath="third_party/signalsmith-stretch/include" />
+        <CONFIGURATION name="Release" isDebug="0" androidArchitectures="armeabi-v7a arm64-v8a" headerPath="third_party/signalsmith-stretch/include" />
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="juce_audio_basics" path="JUCE/modules" />
+        <MODULEPATH id="juce_audio_devices" path="JUCE/modules" />
+        <MODULEPATH id="juce_audio_formats" path="JUCE/modules" />
+        <MODULEPATH id="juce_audio_processors" path="JUCE/modules" />
+        <MODULEPATH id="juce_audio_utils" path="JUCE/modules" />
+        <MODULEPATH id="juce_core" path="JUCE/modules" />
+        <MODULEPATH id="juce_data_structures" path="JUCE/modules" />
+        <MODULEPATH id="juce_dsp" path="JUCE/modules" />
+        <MODULEPATH id="juce_events" path="JUCE/modules" />
+        <MODULEPATH id="juce_graphics" path="JUCE/modules" />
+        <MODULEPATH id="juce_gui_basics" path="JUCE/modules" />
+        <MODULEPATH id="juce_gui_extra" path="JUCE/modules" />
+      </MODULEPATHS>
+    </ANDROIDSTUDIO>
+  </EXPORTFORMATS>
+  <MODULES>
+    <MODULE id="juce_audio_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_audio_devices" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_audio_formats" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_audio_processors" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_audio_utils" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_core" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_data_structures" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_dsp" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_events" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_graphics" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_gui_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+    <MODULE id="juce_gui_extra" showAllCode="1" useLocalCopy="0" useGlobalPath="0" />
+  </MODULES>
+  <JUCEOPTIONS JUCE_WEB_BROWSER="0" JUCE_USE_CURL="0" JUCE_USE_MP3AUDIOFORMAT="1" />
+</JUCERPROJECT>

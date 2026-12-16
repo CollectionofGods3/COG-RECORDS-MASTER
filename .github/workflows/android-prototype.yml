@@ -66,13 +66,20 @@ jobs:
           if [ "$code" -ne 0 ]; then
             # Raw job logs may be unreachable; mirror the reason into annotations.
             echo "::error title=gradle exit code::$code"
-            # Context around the last real diagnostic (skip compiler flag text).
+            # GitHub keeps only ~10 workflow annotations per step, so each
+            # block below is ONE annotation with %0A line separators.
+            emit () { # $1=title, stdin=payload
+              local payload
+              payload=$(sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+              echo "::error title=$1::$payload"
+            }
+            grep -E ': error:|error generated|FAILED:|build stopped|What went wrong' gradle-build.log | tail -5 | emit "build error"
             last=$(grep -nE ': error:|error generated|FAILED:|Killed|signal|build stopped|What went wrong' gradle-build.log | tail -1 | cut -d: -f1 || true)
             if [ -n "$last" ]; then
-              start=$(( last > 15 ? last - 15 : 1 ))
-              sed -n "${start},$((last + 30))p" gradle-build.log | sed 's/^/::error title=gradle context:: /'
+              start=$(( last > 10 ? last - 10 : 1 ))
+              sed -n "${start},$((last + 20))p" gradle-build.log | head -40 | emit "gradle context"
             fi
-            tail -n 25 gradle-build.log | sed 's/^/::error title=gradle tail:: /'
+            tail -n 15 gradle-build.log | emit "gradle tail"
             exit "$code"
           fi
       - name: Inspect prototype package and permissions

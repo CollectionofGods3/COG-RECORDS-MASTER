@@ -27,7 +27,7 @@ int main (int argc, char** argv)
         require (stream != nullptr && session.import (*stream, "chosen.mp3", 5 * 1024 * 1024).wasOk(), "import source");
         auto blocked = session.render ("Transparent", -14, 10);
         require (blocked.status.failed() && blocked.file == juce::File(), "frame limit must fail closed");
-        require (session.render ("Transparent", -14, 0).status.failed(), "must set frame limit");
+        require (session.render ("Transparent", -14, 0).status.wasOk(), "zero limit must mean unlimited");
         require (session.render ("nonexistent preset", -14, 5000000).status.failed(), "invalid preset accepted");
         std::atomic<bool> cancel { false };
         auto cancelled = session.render ("Transparent", -14, 5000000, &cancel, [&] (auto phase) {

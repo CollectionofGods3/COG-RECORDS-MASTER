@@ -55,7 +55,7 @@ jobs:
         run: make -C JUCE/extras/Projucer/Builds/LinuxMakefile CONFIG=Release -j2
       - name: Generate Android project
         run: xvfb-run -a JUCE/extras/Projucer/Builds/LinuxMakefile/build/Projucer --resave ApexMasterAndroid.jucer
-      - name: Build development-only debug APK
+      - name: Build prototype APKs (debug and release)
         shell: bash
         run: |
           if [ ! -d Builds/Android ]; then
@@ -73,7 +73,7 @@ jobs:
           # GitHub's explicit bash shell runs with -e and pipefail, so guard
           # the pipeline with || to reach the annotation block below.
           code=0
-          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug 2>&1 | tee gradle-build.log || code=$?
+          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleDebug assembleRelease 2>&1 | tee gradle-build.log || code=$?
           if [ "$code" -ne 0 ]; then
             # Raw job logs may be unreachable; mirror the reason into
             # annotations. GitHub keeps ~10 per step, so each block is ONE
@@ -100,7 +100,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t apks < <(find Builds/Android/app/build/outputs/apk -type f -name '*debug*.apk')
+          mapfile -t apks < <(find Builds/Android/app/build/outputs/apk -type f -name '*.apk' ! -name '*unsigned*')
           if (( ${#apks[@]} == 0 )); then echo "No debug APK found"; exit 1; fi
           aapt="$ANDROID_HOME/build-tools/34.0.0/aapt"
           for apk in "${apks[@]}"; do
@@ -117,10 +117,12 @@ jobs:
             fi
             "$aapt" dump xmltree "$apk" AndroidManifest.xml | grep -E 'android:allowBackup\(0x[[:xdigit:]]+\)=\(type 0x12\)0x0'
           done
-      - name: Upload development-only APK
+      - name: Upload prototype APK
         uses: actions/upload-artifact@v4
         with:
-          name: ApexMaster-Android-prototype-debug
-          path: Builds/Android/app/build/outputs/apk/**/*debug*.apk
+          name: ApexMaster-Android-prototype-apk
+          path: |
+            Builds/Android/app/build/outputs/apk/**/*.apk
+            !Builds/Android/app/build/outputs/apk/**/*unsigned*.apk
           if-no-files-found: error
           retention-days: 7

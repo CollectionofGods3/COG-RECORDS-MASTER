@@ -42,8 +42,9 @@ public:
         apex::engine::MasteringResult mastering;
     };
 
-    // Limits must be set by the platform based on measurements. No estimate is
-    // an OS memory guarantee; long songs or device pressure can still fail.
+    // maxInputFrames is an optional early size guard in frames (one sample
+    // per channel); zero means no length limit. No number is an OS memory
+    // guarantee; very long songs or device pressure can still fail.
     // The output is a private preview, never an approved final export.
     PreviewResult render (const juce::String& preset, float target, std::uint64_t maxInputFrames,
                           const std::atomic<bool>* cancel = nullptr,
@@ -53,9 +54,9 @@ public:
     {
         PreviewResult result;
         if (! input.existsAsFile() || preset.isEmpty() || ! std::isfinite (target)
-            || target < -70 || target > 0 || maxInputFrames == 0)
+            || target < -70 || target > 0)
         {
-            result.status = juce::Result::fail ("Choose an input, valid settings and a nonzero input limit.");
+            result.status = juce::Result::fail ("Choose an input and valid settings.");
             return result;
         }
         const auto preview = files.newPreviewFile();

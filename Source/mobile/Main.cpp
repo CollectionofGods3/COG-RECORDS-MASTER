@@ -11,8 +11,10 @@
 namespace
 {
 constexpr std::uint64_t importLimit = 64ULL * 1024 * 1024;
-// Temporary test ceiling, not a measured safe memory budget or a release limit.
-constexpr std::uint64_t frameLimit = 4194304;
+// No input length limit: previews are rendered at the full length of the
+// imported song. Memory is bounded only by the device and the format's
+// inherent sample-count ceiling, not by a configurable duration cap.
+constexpr std::uint64_t frameLimit = 0;
 constexpr int mobileViewHeight = 1186;
 
 

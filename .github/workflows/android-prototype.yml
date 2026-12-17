@@ -64,6 +64,12 @@ jobs:
             exit 1
           fi
           cd Builds/Android
+          # Maven Central rate-limits shared runner IPs (HTTP 429); make
+          # Gradle retry dependency downloads with backoff before giving up.
+          {
+            echo "systemProp.org.gradle.internal.repository.max.tries=12"
+            echo "systemProp.org.gradle.internal.repository.initial.backoff=1000"
+          } >> gradle.properties
           if [ ! -f gradlew ]; then
             echo "::error title=android export::gradlew missing in Builds/Android"
             ls -la | sed 's/^/::notice title=android dir:: /'

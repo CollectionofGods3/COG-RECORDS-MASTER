@@ -21,6 +21,7 @@
 #if defined(__linux__)
  #include <fcntl.h>
  #include <sys/syscall.h>
+ #include <unistd.h>
 #endif
 #include <vector>
 #include "../cli/Mp3Input.h"

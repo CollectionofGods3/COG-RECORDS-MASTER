@@ -59,6 +59,10 @@ int main()
         require (session.copyInput (huge, "song.wav", 10, rejected).failed() && rejected == juce::File(), "unknown size limit");
         TestStream tooLarge ("audio bytes", false, 1000);
         require (session.copyInput (tooLarge, "song.wav", 10, rejected).failed(), "known size limit");
+        juce::File noLimit;
+        TestStream unlimited ("audio bytes");
+        require (session.copyInput (unlimited, "song.wav", 0, noLimit).wasOk() && noLimit.existsAsFile(),
+                 "zero limit must mean unlimited");
         TestStream broken ("audio bytes", true);
         require (session.copyInput (broken, "song.wav", 50, rejected).failed(), "failed provider read");
         TestStream truncated ("audio bytes", false, 12);

@@ -10,7 +10,9 @@
 
 namespace
 {
-constexpr std::uint64_t importLimit = 64ULL * 1024 * 1024;
+// No import size limit: the private cache copy streams to disk and a full
+// disk or failed read fails the import gracefully. Zero means unlimited.
+constexpr std::uint64_t importLimit = 0;
 // No input length limit: previews are rendered at the full length of the
 // imported song. Memory is bounded only by the device and the format's
 // inherent sample-count ceiling, not by a configurable duration cap.

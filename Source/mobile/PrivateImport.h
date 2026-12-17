@@ -42,8 +42,10 @@ public:
 
     // Import from an already-open system-picker stream. The source is never
     // opened for writing, and sourceFileName is used ONLY to choose a supported
-    // extension, never as a path. maxBytes is mandatory and enforced even for
-    // streams with unknown length. No final/output file is created by import.
+    // extension, never as a path. maxBytes caps the copied bytes and is
+    // enforced even for streams with unknown length; zero means no size
+    // limit (the product has no audio length limit). No final/output file
+    // is created by import.
     // JUCE's generic InputStream cannot distinguish all provider I/O failures
     // from EOF. If a provider omits length and masks an error as EOF, complete
     // transfer cannot be guaranteed here; the caller must validate the audio.
@@ -52,12 +54,12 @@ public:
                             const std::atomic<bool>* cancel = nullptr)
     {
         imported = juce::File();
-        if (! owned || maxBytes == 0) return juce::Result::fail ("Private session or size limit is missing.");
+        if (! owned) return juce::Result::fail ("Private session is missing.");
         const auto extension = sourceFileName.fromLastOccurrenceOf (".", false, false).toLowerCase();
         if (extension != "mp3" && extension != "wav" && extension != "aif" && extension != "aiff" && extension != "flac")
             return juce::Result::fail ("Choose an MP3, WAV, AIFF or FLAC file.");
         const auto length = source.getTotalLength();
-        if (length >= 0 && static_cast<std::uint64_t> (length) > maxBytes)
+        if (maxBytes != 0 && length >= 0 && static_cast<std::uint64_t> (length) > maxBytes)
             return juce::Result::fail ("The selected file exceeds the import size limit.");
         const auto destination = directory.getChildFile (juce::Uuid().toString() + "." + extension);
         bool ok = false;
@@ -80,7 +82,7 @@ public:
                         ok = true;
                     break;
                 }
-                if (static_cast<std::uint64_t> (count) > maxBytes - copied)
+                if (maxBytes != 0 && static_cast<std::uint64_t> (count) > maxBytes - copied)
                 { error = "The selected file exceeds the import size limit."; break; }
                 if (! output.write (buffer.data(), static_cast<size_t> (count))) break;
                 copied += static_cast<std::uint64_t> (count);

@@ -63,6 +63,7 @@ int main()
         TestStream unlimited ("audio bytes");
         require (session.copyInput (unlimited, "song.wav", 0, noLimit).wasOk() && noLimit.existsAsFile(),
                  "zero limit must mean unlimited");
+        require (noLimit.deleteFile(), "remove unlimited test copy");
         TestStream broken ("audio bytes", true);
         require (session.copyInput (broken, "song.wav", 50, rejected).failed(), "failed provider read");
         TestStream truncated ("audio bytes", false, 12);

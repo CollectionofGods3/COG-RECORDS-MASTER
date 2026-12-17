@@ -39,7 +39,7 @@ public:
         for (auto* label : { &heading, &explanation, &selected, &status }) addAndMakeVisible (*label);
         heading.setText ("APEX MASTER", juce::dontSendNotification);
         heading.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-        explanation.setText ("Prototype: provider export unvalidated.\nLimit: 4,194,304 frames (~87 sec at 48 kHz).", juce::dontSendNotification);
+        explanation.setText ("Prototype: provider export unvalidated.\nNo audio length limit.", juce::dontSendNotification);
         selected.setText ("No song selected", juce::dontSendNotification);
         status.setText ("Choose a local MP3, WAV, AIFF or FLAC. Some document providers may use the internet.", juce::dontSendNotification);
         for (auto* label : { &explanation, &selected, &status }) label->setJustificationType (juce::Justification::centredLeft);

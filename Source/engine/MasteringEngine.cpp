@@ -18,6 +18,10 @@
 #include <limits>
 #include <filesystem>
 #include <cstdarg>
+#if defined(__linux__)
+ #include <fcntl.h>
+ #include <sys/syscall.h>
+#endif
 #include <vector>
 #include "../cli/Mp3Input.h"
 #include "MasteringEngine.h"
@@ -350,7 +354,27 @@ static int execute (const juce::StringArray& args, Logs& log, const apex::engine
             std::filesystem::u8path (temp.getFile().getFullPathName().toStdString()),
             std::filesystem::u8path (outFile.getFullPathName().toStdString()), ec);
         if (ec)
-        { log.error ("cannot safely create output without replacing an existing file: %s\n", ec.message().c_str()); return 1; }
+        {
+            // Hard links can be refused by the storage stack: a Huawei Android
+            // device returned EACCES for link() inside app-private cache,
+            // which broke every preview at the final publish step. Prefer an
+            // atomic no-replace rename (Linux renameat2), then a
+            // check-then-rename inside this serialized publish step. Desktop
+            // and CLI keep link()'s cross-process guarantee wherever the
+            // filesystem supports it (the common case, where this branch is
+            // never taken).
+            bool published = false;
+           #if defined(__linux__) && defined (SYS_renameat2)
+            const auto tempPath = temp.getFile().getFullPathName().toStdString();
+            const auto outPath = outFile.getFullPathName().toStdString();
+            published = ::syscall (SYS_renameat2, AT_FDCWD, tempPath.c_str(),
+                                  AT_FDCWD, outPath.c_str(), 1u /* RENAME_NOREPLACE */) == 0;
+           #endif
+            if (! published && outFile.exists())
+            { log.error ("cannot safely create output without replacing an existing file: %s\n", ec.message().c_str()); return 1; }
+            if (! published && ! temp.overwriteTargetFileWithTemporary())
+            { log.error ("%s", "cannot publish the verified output\n"); return 1; }
+        }
     }
     else if (! temp.overwriteTargetFileWithTemporary())
     { log.error ("%s", "cannot replace destination with verified output\n"); return 1; }
